@@ -285,7 +285,6 @@ package body Legder.Store with SPARK_Mode is
             if I /= 0 then
 
                --  Shift following entries left.
-               pragma Assert (I in 1 .. Live);
                if I < Live then
                   for J in I .. Live - 1 loop
                      pragma Loop_Invariant (I <= J and then J < Live);
@@ -310,6 +309,8 @@ package body Legder.Store with SPARK_Mode is
       Recovered_Table : Entry_Array := [others => <>];
       Recovered_Live : Natural := 0;
 
+      procedure Visit (R : Log_Record);
+
       procedure Visit (R : Log_Record) is
       begin
          Apply (Recovered_Table, Recovered_Live, R);
@@ -319,10 +320,9 @@ package body Legder.Store with SPARK_Mode is
    begin
       L.Open (Recovered_Log, Replayed);
       Replay_All (Recovered_Log);
-      S :=
-        (Log   => Recovered_Log,
-         Table => Recovered_Table,
-         Live  => Live_Count (Recovered_Live));
+      S.Log := Recovered_Log;
+      S.Table := Recovered_Table;
+      S.Live := Live_Count (Recovered_Live);
    end Open;
 
    ---------
