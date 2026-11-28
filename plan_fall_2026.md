@@ -38,7 +38,7 @@ The main packages are:
 | `Legder` | Defines bytes, 512-byte blocks, keys, values, sequence numbers, and CRC32 | Implemented |
 | `Legder.Record_Format` | Converts one operation to a 512-byte record and back | Implemented; proof work remains |
 | `Legder.Log` | Appends records, synchronizes storage, scans the log on recovery | Implemented; proof work remains |
-| `Legder.Store` | Implements `Put`, `Delete`, `Get`, and `Count` | Implemented; lookup is a linear scan |
+| `Legder.Store` | Implements `Put`, `Delete`, `Get`, and `Count` | Implemented; sorted array with binary-search lookup |
 | `Legder.RAM_Device` | Simulates a block device and supports crash injection | Implemented |
 | `tests/` | Exercises the record format, CRC, log, and store | Working baseline; extend it |
 | `showcase/` | Demonstrates writes and recovery using the RAM device | RAM-specific; needs a portable demo path |
@@ -178,7 +178,7 @@ Work on **L1: recovery accepts only the valid consecutive prefix of the log**.
 
 `Legder.Log.Open` already carries two loop invariants, but they are bookkeeping only (`Head = I` and `Recovered = I`). They say nothing about the contents of the blocks. L1 needs a real invariant over the accepted prefix: every block below `Head` decodes as valid, and its sequence number is its position plus one. Writing that invariant so GNATprove accepts it is the week's work.
 
-Pay attention to the relationship between `Open` and `Scan`: `Open` checks validity and sequence numbers; `Scan` replays the prefix identified by `Open`, checks only `Valid`, and assumes storage has not changed in between. State that assumption as a contract or strengthen the checks. Do not claim `Scan` independently checks sequence numbers when it does not.
+Pay attention to the relationship between `Open` and `Scan`: both check validity and consecutive sequence numbers. `Scan` still assumes storage has not changed between `Open` and replay. State that assumption as a contract or otherwise ensure the accepted prefix cannot change.
 
 **Pair D, hardware device**
 

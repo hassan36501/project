@@ -88,13 +88,13 @@ For the desktop file-device checks, see the `File device tests` step in
 `.github/workflows/ci.yml` for the commands and temporary working
 directory setup.
 
-## Fall 2026 showcase package
+## Fall 2026 showcase
 
-Recording scripts, poster and slides, contribution worksheet, AI/source
-disclosure, and submission checklist are in
-[`docs/showcase/`](docs/showcase/README.md). The PDF files and
-`Legder-Showcase-Pack.zip` are drafts: replace confirmed team/sponsor
-details and verify external uploads before submitting.
+The team's poster, slides, scripts, and submission records are maintained
+outside this source repository. The repository contains the software,
+technical documentation, and reproducible checks; it does not confirm
+that showcase files were uploaded or that external presentation tasks
+were completed.
 
 Contracts are checked at runtime in every build (`-gnata`).
 

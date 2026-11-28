@@ -1,0 +1,5 @@
+Command: alr exec -- gnatprove -P legder.gpr --mode=all
+
+Result: Not started. PowerShell reported that `alr` is not recognized as a
+cmdlet, function, script file, or executable program. No GNATprove checks
+or proof obligations were produced.
