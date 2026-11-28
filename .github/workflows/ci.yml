@@ -68,6 +68,8 @@ jobs:
           result=${PIPESTATUS[0]}
           set -e
           echo "GNATprove --mode=all exit code: $result"
+          diagnostics="$(tail -n 100 "$output" | tr '\n' '|')"
+          echo "::notice title=GNATprove all-mode result::exit=$result; $diagnostics"
           {
             echo "### GNATprove --mode=all attempt"
             echo "Exit code: $result"
