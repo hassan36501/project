@@ -75,10 +75,21 @@ package body Legder.Store with SPARK_Mode is
       Right_Index : Natural := Right'First;
    begin
       loop
+         pragma Loop_Invariant
+           (Left_Index in Left'First .. Left'Last + 1);
+         pragma Loop_Invariant
+           (Right_Index in Right'First .. Right'Last + 1);
+         pragma Loop_Variant
+           (Decreases =>
+              (Left'Last + 1 - Left_Index)
+              + (Right'Last + 1 - Right_Index));
+
          while Left_Index <= Left'Last
            and then Left (Left_Index).Present
            and then Left (Left_Index).K = Except_Key
          loop
+            pragma Loop_Variant
+              (Decreases => Left'Last + 1 - Left_Index);
             Left_Index := Left_Index + 1;
          end loop;
 
@@ -86,6 +97,8 @@ package body Legder.Store with SPARK_Mode is
            and then Right (Right_Index).Present
            and then Right (Right_Index).K = Except_Key
          loop
+            pragma Loop_Variant
+              (Decreases => Right'Last + 1 - Right_Index);
             Right_Index := Right_Index + 1;
          end loop;
 
@@ -205,6 +218,11 @@ package body Legder.Store with SPARK_Mode is
       Mid  : Natural;
    begin
       while Low < High loop
+         pragma Loop_Invariant (Low in 1 .. Live + 1);
+         pragma Loop_Invariant (High in 1 .. Live + 1);
+         pragma Loop_Invariant (Low <= High);
+         pragma Loop_Variant (Decreases => High - Low);
+
          Mid := Low + (High - Low) / 2;
 
          if Key_Less (T (Entry_Index (Mid)).K, K) then
