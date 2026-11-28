@@ -2,6 +2,8 @@ with Legder.Record_Format;
 
 package body Legder.Store with SPARK_Mode is
 
+   function Key_Less (Left, Right : Key) return Boolean;
+
    function Model_Of (S : Store) return Model_Array is
       Result : Model_Array := [others => <>];
    begin
@@ -16,6 +18,32 @@ package body Legder.Store with SPARK_Mode is
 
       return Result;
    end Model_Of;
+
+   function Key_Before (Left, Right : Key) return Boolean is
+     (Key_Less (Left, Right));
+
+   function Model_Ordered (M : Model_Array) return Boolean is
+      Previous : Natural := 0;
+      Gap      : Boolean := False;
+   begin
+      for I in M'Range loop
+         if M (I).Present then
+            if Gap then
+               return False;
+            end if;
+            if Previous /= 0
+              and then not Key_Before (M (Previous).K, M (I).K)
+            then
+               return False;
+            end if;
+            Previous := I;
+         else
+            Gap := True;
+         end if;
+      end loop;
+
+      return True;
+   end Model_Ordered;
 
    function Model_Equal
      (Left, Right : Model_Array) return Boolean
@@ -43,51 +71,47 @@ package body Legder.Store with SPARK_Mode is
      (Left, Right : Model_Array;
       Except_Key  : Key) return Boolean
    is
-      Found : Boolean;
+      Left_Index  : Natural := Left'First;
+      Right_Index : Natural := Right'First;
    begin
-      for I in Left'Range loop
-         if Left (I).Present and then Left (I).K /= Except_Key then
-            Found := False;
+      loop
+         while Left_Index <= Left'Last
+           and then Left (Left_Index).Present
+           and then Left (Left_Index).K = Except_Key
+         loop
+            Left_Index := Left_Index + 1;
+         end loop;
 
-            for J in Right'Range loop
-               if Right (J).Present and then Right (J).K = Left (I).K then
-                  if not Same (Right (J).V, Left (I).V) then
-                     return False;
-                  end if;
+         while Right_Index <= Right'Last
+           and then Right (Right_Index).Present
+           and then Right (Right_Index).K = Except_Key
+         loop
+            Right_Index := Right_Index + 1;
+         end loop;
 
-                  Found := True;
-                  exit;
-               end if;
-            end loop;
-
-            if not Found then
-               return False;
-            end if;
+         if Left_Index > Left'Last
+           or else not Left (Left_Index).Present
+         then
+            return Right_Index > Right'Last
+              or else not Right (Right_Index).Present;
          end if;
-      end loop;
 
-      for I in Right'Range loop
-         if Right (I).Present and then Right (I).K /= Except_Key then
-            Found := False;
-
-            for J in Left'Range loop
-               if Left (J).Present and then Left (J).K = Right (I).K then
-                  if not Same (Left (J).V, Right (I).V) then
-                     return False;
-                  end if;
-
-                  Found := True;
-                  exit;
-               end if;
-            end loop;
-
-            if not Found then
-               return False;
-            end if;
+         if Right_Index > Right'Last
+           or else not Right (Right_Index).Present
+         then
+            return False;
          end if;
-      end loop;
 
-      return True;
+         if Left (Left_Index).K /= Right (Right_Index).K
+           or else not Same
+             (Left (Left_Index).V, Right (Right_Index).V)
+         then
+            return False;
+         end if;
+
+         Left_Index := Left_Index + 1;
+         Right_Index := Right_Index + 1;
+      end loop;
    end Model_Equal_Except;
 
    --  Ghost query: determine whether the model contains a key.
@@ -124,8 +148,6 @@ package body Legder.Store with SPARK_Mode is
    end Model_Value;
 
    use Legder.Record_Format;
-
-   function Key_Less (Left, Right : Key) return Boolean;
 
    function Lower_Bound
      (T    : Entry_Array;

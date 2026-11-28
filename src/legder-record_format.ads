@@ -1,14 +1,14 @@
 --  The on-disk record: one block, one committed operation.
 --
 --    offset  size  field
---         0     4  Magic     16#4C444752# ("LDGR")
+--         0     4  Magic     16#4C444752# (integer "LDGR", bytes "RGDL")
 --         4     8  Sequence  little-endian
 --        12     1  Kind      0 = Put, 1 = Delete
 --        13     1  Key_Len   0 .. Max_Key
 --        14     2  Val_Len   0 .. Max_Value, little-endian
 --        16    32  Key       padded with zero
 --        48   256  Value     padded with zero
---       304   204  Reserved  zero
+--       304   204  Reserved  zero; Decode rejects nonzero bytes
 --       508     4  CRC       CRC-32 of bytes 0 .. 507, little-endian
 --
 --  Fixed layout, one record per block. Encode never fails. Decode is
@@ -80,7 +80,8 @@ package Legder.Record_Format with SPARK_Mode is
               + Sequence (B (11)) * 2 ** 56
             and then
             R.Kind = (if B (12) = 0 then Put else Delete));
-   --  Valid = True only when Magic, lengths and CRC all check out.
+   --  Valid = True only when Magic, lengths, CRC and reserved bytes
+   --  all check out.
    --  When Valid = False, R is unspecified.
 
 end Legder.Record_Format;

@@ -7,6 +7,7 @@ package body Legder.Record_Format with SPARK_Mode is
    Off_VLen   : constant := 14;
    Off_Key    : constant := 16;
    Off_Value  : constant := 48;
+   Off_Reserved : constant := 304;
    Off_CRC    : constant := 508;
 
    function Get_U32 (B : Block; At_Off : Block_Offset) return CRC32
@@ -141,6 +142,12 @@ package body Legder.Record_Format with SPARK_Mode is
       if Get_U32 (B, Off_CRC) /= CRC (B (0 .. Off_CRC - 1)) then
          return;
       end if;
+
+      for I in Off_Reserved .. Off_CRC - 1 loop
+         if B (I) /= 0 then
+            return;
+         end if;
+      end loop;
 
       R.Seq := Get_U64 (B, Off_Seq);
       R.Kind := (if B (Off_Kind) = 0 then Put else Delete);

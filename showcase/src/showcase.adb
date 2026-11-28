@@ -95,7 +95,8 @@ begin
       Put_Line ("3. torn write: next block lands half garbage");
       Dev.Tear_Next_Write;
       KV.Put (S, K ("delta"), V ("4"), OK);
-      --  The store believes delta committed. The medium disagrees.
+      --  Treat this as a process dying inside Put. Its Success result
+      --  is not observed; only the state found by the next Open matters.
    end;
 
    Put_Line ("4. reopen after the torn write");
