@@ -59,6 +59,11 @@ jobs:
       - name: SPARK flow analysis
         run: alr -n gnatprove --mode=flow --checks-as-errors=on
 
+      - name: Prove instantiated store and log
+        run: >-
+          alr -n exec -- gnatprove -P tests/proof_harness.gpr
+          --mode=all --checks-as-errors=on
+
       - name: GNATprove all-mode attempt
         continue-on-error: true
         run: |
@@ -74,6 +79,17 @@ jobs:
               echo "Detailed GNATprove output from $proof_log:"
               cat "$proof_log"
             } >> "$output"
+            summary="$(sed -n '/Summary of SPARK analysis/,/max steps used/p' "$proof_log" | tr '\n' '|')"
+            echo "::notice title=GNATprove totals::$summary"
+            for unit in legder-record_format legder-log legder-store; do
+              unit_output="$(awk -v target="$unit" '
+              index($0, "in unit " target) == 1 { found = 1 }
+              found && index($0, "in unit ") == 1
+                && index($0, "in unit " target) != 1 { exit }
+                found { print }
+              ' "$proof_log" | tr '\n' '|')"
+              echo "::notice title=GNATprove $unit::$unit_output"
+            done
           fi
           echo "GNATprove --mode=all exit code: $result"
           diagnostics="$(tail -n 100 "$output" | tr '\n' '|')"

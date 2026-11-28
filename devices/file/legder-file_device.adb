@@ -1,47 +1,74 @@
-
 with Ada.Directories;
-with Ada.Direct_IO;
 with Ada.Strings.Unbounded;
 with Interfaces.C;
 with Interfaces.C.Strings;
+with System;
 
 package body Legder.File_Device with SPARK_Mode => Off is
 
-   package Block_IO is new Ada.Direct_IO (Legder.Block);
-   use type Block_IO.Count;
    use type Interfaces.C.int;
+   use type Interfaces.C.long_long;
+   use type Interfaces.C.unsigned;
    use type Interfaces.C.Strings.chars_ptr;
 
    use Ada.Strings.Unbounded;
 
-   function Sync_File (Path : Interfaces.C.Strings.chars_ptr)
-     return Interfaces.C.int;
-   pragma Import (C, Sync_File, "legder_sync_file");
+   function C_Open
+     (Path : Interfaces.C.Strings.chars_ptr;
+      Create_New : Interfaces.C.int) return Interfaces.C.int;
+   pragma Import (C, C_Open, "legder_open_device");
 
-   procedure Sync_Path (Path : String) is
+   function C_Size return Interfaces.C.long_long;
+   pragma Import (C, C_Size, "legder_device_size");
+
+   function C_Read_Block
+     (Index : Interfaces.C.unsigned;
+      Data  : System.Address) return Interfaces.C.int;
+   pragma Import (C, C_Read_Block, "legder_read_block");
+
+   function C_Write_Block
+     (Index : Interfaces.C.unsigned;
+      Data  : System.Address) return Interfaces.C.int;
+   pragma Import (C, C_Write_Block, "legder_write_block");
+
+   function C_Sync return Interfaces.C.int;
+   pragma Import (C, C_Sync, "legder_sync_device");
+
+   function C_Close return Interfaces.C.int;
+   pragma Import (C, C_Close, "legder_close_device");
+
+   Device_Path : Unbounded_String;
+   Is_Open     : Boolean := False;
+
+   File_Size : constant Interfaces.C.long_long :=
+     Interfaces.C.long_long (Block_Count + 1) * 512;
+
+   procedure Check_Result (Result : Interfaces.C.int; Message : String) is
+   begin
+      if Result /= 0 then
+         raise Program_Error with Message;
+      end if;
+   end Check_Result;
+
+   procedure With_C_Path
+     (Path : String;
+      Create_New : Boolean)
+   is
       Path_C : Interfaces.C.Strings.chars_ptr :=
         Interfaces.C.Strings.New_String (Path);
       Result : Interfaces.C.int;
    begin
-      Result := Sync_File (Path_C);
+      Result := C_Open (Path_C, (if Create_New then 1 else 0));
       Interfaces.C.Strings.Free (Path_C);
       Path_C := Interfaces.C.Strings.Null_Ptr;
-      if Result /= 0 then
-         raise Program_Error with "File synchronization failed";
-      end if;
+      Check_Result (Result, "Unable to open device file");
    exception
       when others =>
          if Path_C /= Interfaces.C.Strings.Null_Ptr then
             Interfaces.C.Strings.Free (Path_C);
          end if;
          raise;
-   end Sync_Path;
-
-   Device_File : Block_IO.File_Type;
-   Device_Path : Unbounded_String;
-   Is_Open     : Boolean := False;
-
-   File_Size : constant Block_IO.Count := Block_IO.Count (Block_Count) + 1;
+   end With_C_Path;
 
    procedure Initialize (Path : String) is
       Erased : constant Legder.Block := [others => 16#FF#];
@@ -54,33 +81,44 @@ package body Legder.File_Device with SPARK_Mode => Off is
       Device_Path := To_Unbounded_String (Path);
 
       if Ada.Directories.Exists (Path) then
-         Block_IO.Open (Device_File, Block_IO.Inout_File, Path);
+         With_C_Path (Path, Create_New => False);
       else
          if Ada.Directories.Exists (Temp_Path) then
             Ada.Directories.Delete_File (Temp_Path);
          end if;
 
-         Block_IO.Create (Device_File, Block_IO.Inout_File, Temp_Path);
-
+         With_C_Path (Temp_Path, Create_New => True);
          for I in Legder.Block_Index range 0 .. Block_Count loop
-            Block_IO.Write
-              (Device_File,
-               Erased,
-               To => Block_IO.Positive_Count (I + 1));
+            Check_Result
+              (C_Write_Block
+                 (Interfaces.C.unsigned (I), Erased'Address),
+               "Unable to initialize device file block");
          end loop;
+         Check_Result (C_Sync, "Unable to synchronize initialized device file");
+         Check_Result (C_Close, "Unable to close initialized device file");
 
-         Block_IO.Close (Device_File);
-         Sync_Path (Temp_Path);
          Ada.Directories.Rename (Temp_Path, Path);
-         Block_IO.Open (Device_File, Block_IO.Inout_File, Path);
+         With_C_Path (Path, Create_New => False);
       end if;
 
-      if Block_IO.Size (Device_File) /= File_Size then
-         Block_IO.Close (Device_File);
+      if C_Size /= File_Size then
+         Check_Result (C_Close, "Unable to close invalid device file");
          raise Program_Error with "Invalid device file size";
       end if;
 
       Is_Open := True;
+   exception
+      when others =>
+         if not Is_Open then
+            --  A failed initialization must not leave the C descriptor open.
+            declare
+               Ignored : constant Interfaces.C.int := C_Close;
+               pragma Unreferenced (Ignored);
+            begin
+               null;
+            end;
+         end if;
+         raise;
    end Initialize;
 
    procedure Read
@@ -96,10 +134,9 @@ package body Legder.File_Device with SPARK_Mode => Off is
          raise Program_Error with "File device block index out of range";
       end if;
 
-      Block_IO.Read
-        (Device_File,
-         Data,
-         From => Block_IO.Positive_Count (Index + 1));
+      Check_Result
+        (C_Read_Block (Interfaces.C.unsigned (Index), Data'Address),
+         "File device read failed or returned a short block");
    end Read;
 
    procedure Write
@@ -115,10 +152,9 @@ package body Legder.File_Device with SPARK_Mode => Off is
          raise Program_Error with "File device block index out of range";
       end if;
 
-      Block_IO.Write
-        (Device_File,
-         Data,
-         To => Block_IO.Positive_Count (Index + 1));
+      Check_Result
+        (C_Write_Block (Interfaces.C.unsigned (Index), Data'Address),
+         "File device write failed");
    end Write;
 
    procedure Sync is
@@ -127,23 +163,13 @@ package body Legder.File_Device with SPARK_Mode => Off is
          raise Program_Error with "File device is not initialized";
       end if;
 
-      Block_IO.Close (Device_File);
-      Is_Open := False;
-
-      Sync_Path (To_String (Device_Path));
-
-      Block_IO.Open
-        (Device_File,
-         Block_IO.Inout_File,
-         To_String (Device_Path));
-
-      Is_Open := True;
+      Check_Result (C_Sync, "File synchronization failed");
    end Sync;
 
    procedure Close is
    begin
       if Is_Open then
-         Block_IO.Close (Device_File);
+         Check_Result (C_Close, "Unable to close file device");
          Is_Open := False;
       end if;
    end Close;
