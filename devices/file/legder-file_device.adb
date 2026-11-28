@@ -7,7 +7,6 @@ package body Legder.File_Device with SPARK_Mode => Off is
 
    use type Interfaces.C.int;
    use type Interfaces.C.long_long;
-   use type Interfaces.C.unsigned;
    use type Interfaces.C.Strings.chars_ptr;
 
    function C_Open
