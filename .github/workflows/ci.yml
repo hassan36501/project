@@ -72,9 +72,18 @@ jobs:
         run: alr -n gnatprove --mode=flow --checks-as-errors=on
 
       - name: Prove instantiated store and log
-        run: >-
-          alr -n exec -- gnatprove -P tests/proof_harness.gpr
-          --mode=all --checks-as-errors=on
+        run: |
+          diagnostics="$RUNNER_TEMP/gnatprove-instances.log"
+          set +e
+          alr -n exec -- gnatprove -P tests/proof_harness.gpr \
+            --mode=all --checks-as-errors=on 2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 40 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=Instantiated proof details::$details"
+          fi
+          exit "$result"
 
       - name: GNATprove all-mode attempt
         continue-on-error: true
