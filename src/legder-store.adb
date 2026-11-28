@@ -287,7 +287,6 @@ package body Legder.Store with SPARK_Mode is
                --  Shift following entries left.
                if I < Live then
                   for J in I .. Live - 1 loop
-                     pragma Loop_Invariant (I <= J and then J < Live);
                      T (Entry_Index (J)) :=
                        T (Entry_Index (J + 1));
                   end loop;
