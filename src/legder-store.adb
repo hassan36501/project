@@ -152,19 +152,26 @@ package body Legder.Store with SPARK_Mode is
    function Lower_Bound
      (T    : Entry_Array;
       Live : Natural;
-      K    : Key) return Natural;
+      K    : Key) return Natural
+   with
+     Pre  => Live <= Max_Entries,
+     Post => Lower_Bound'Result in 1 .. Live + 1;
 
    function Find
      (T    : Entry_Array;
       Live : Natural;
-      K    : Key) return Natural;
+      K    : Key) return Natural
+   with
+     Pre  => Live <= Max_Entries,
+     Post => Find'Result = 0 or else Find'Result in 1 .. Live;
 
    function Free_Slot (Live : Natural) return Natural;
 
    procedure Apply
      (T    : in out Entry_Array;
       Live : in out Natural;
-      R    : Log_Record);
+      R    : Log_Record)
+   with Pre => Live <= Max_Entries;
 
    --  Lexicographical key comparison.
    function Key_Less (Left, Right : Key) return Boolean is
@@ -278,10 +285,14 @@ package body Legder.Store with SPARK_Mode is
             if I /= 0 then
 
                --  Shift following entries left.
-               for J in I .. Live - 1 loop
-                  T (Entry_Index (J)) :=
-                    T (Entry_Index (J + 1));
-               end loop;
+               pragma Assert (I in 1 .. Live);
+               if I < Live then
+                  for J in I .. Live - 1 loop
+                     pragma Loop_Invariant (I <= J and then J < Live);
+                     T (Entry_Index (J)) :=
+                       T (Entry_Index (J + 1));
+                  end loop;
+               end if;
 
                T (Entry_Index (Live)).Live := False;
                Live := Live - 1;
@@ -295,22 +306,23 @@ package body Legder.Store with SPARK_Mode is
    ----------
 
    procedure Open (S : out Store; Replayed : out Natural) is
-
-      procedure Visit (R : Log_Record);
+      Recovered_Log : L.State;
+      Recovered_Table : Entry_Array := [others => <>];
+      Recovered_Live : Natural := 0;
 
       procedure Visit (R : Log_Record) is
       begin
-         Apply (S.Table, S.Live, R);
+         Apply (Recovered_Table, Recovered_Live, R);
       end Visit;
 
       procedure Replay_All is new L.Scan (Visit);
-
    begin
-      S.Table := [others => <>];
-      S.Live := 0;
-
-      L.Open (S.Log, Replayed);
-      Replay_All (S.Log);
+      L.Open (Recovered_Log, Replayed);
+      Replay_All (Recovered_Log);
+      S :=
+        (Log   => Recovered_Log,
+         Table => Recovered_Table,
+         Live  => Live_Count (Recovered_Live));
    end Open;
 
    ---------
@@ -397,5 +409,8 @@ package body Legder.Store with SPARK_Mode is
 
    function Count (S : Store) return Natural is
      (S.Live);
+
+   function Is_Open (S : Store) return Boolean is
+     (S.Log.Opened);
 
 end Legder.Store;

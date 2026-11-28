@@ -45,6 +45,8 @@ package Legder.Store with SPARK_Mode is
    function Count (S : Store) return Natural;
    --  Live keys.
 
+   function Is_Open (S : Store) return Boolean;
+
    function Model_Of (S : Store) return Model_Array
      with Ghost;
 
@@ -80,7 +82,8 @@ package Legder.Store with SPARK_Mode is
        Pre => Model_Contains (M, K);
 
    procedure Open (S : out Store; Replayed : out Natural)
-     with Post => Count (S) <= Replayed
+     with Post => Is_Open (S)
+                 and then Count (S) <= Replayed
                  and then Model_Ordered (Model_Of (S));
    --  Recovers from the device. Replayed is the number of committed
    --  records found and applied.
@@ -91,6 +94,7 @@ package Legder.Store with SPARK_Mode is
       V       : Value;
       Success : out Boolean)
    with
+     Pre => Is_Open (S),
      Post =>
        (if not Success then
            Model_Equal (Model_Of (S), Model_Of (S)'Old)
@@ -108,6 +112,7 @@ package Legder.Store with SPARK_Mode is
       K       : Key;
       Success : out Boolean)
    with
+     Pre => Is_Open (S),
      Post =>
        (if not Success then
            Model_Equal (Model_Of (S), Model_Of (S)'Old)
@@ -126,6 +131,7 @@ package Legder.Store with SPARK_Mode is
       V     : out Value;
       Found : out Boolean)
    with
+     Pre => Is_Open (S),
      Post =>
        (if Found then
            Model_Contains (Model_Of (S), K)
