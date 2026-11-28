@@ -23,7 +23,17 @@ jobs:
         run: alr -n update
 
       - name: Build library
-        run: alr -n build
+        run: |
+          diagnostics="$RUNNER_TEMP/library-build.log"
+          set +e
+          alr -n build 2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 30 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=Library build failure details::$details"
+          fi
+          exit "$result"
 
       - name: Tests
         run: |
