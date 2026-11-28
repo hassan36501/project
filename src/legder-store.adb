@@ -165,13 +165,17 @@ package body Legder.Store with SPARK_Mode is
      Pre  => Live <= Max_Entries,
      Post => Find'Result = 0 or else Find'Result in 1 .. Live;
 
-   function Free_Slot (Live : Natural) return Natural;
+   function Free_Slot (Live : Natural) return Natural
+   with
+     Pre  => Live <= Max_Entries,
+     Post => (if Live = Max_Entries
+              then Free_Slot'Result = 0
+              else Free_Slot'Result = Live + 1);
 
    procedure Apply
      (T    : in out Entry_Array;
-      Live : in out Natural;
-      R    : Log_Record)
-   with Pre => Live <= Max_Entries;
+      Live : in out Live_Count;
+      R    : Log_Record);
 
    --  Lexicographical key comparison.
    function Key_Less (Left, Right : Key) return Boolean is
@@ -243,7 +247,7 @@ package body Legder.Store with SPARK_Mode is
    --  Apply one committed record while preserving sorted order.
    procedure Apply
      (T    : in out Entry_Array;
-      Live : in out Natural;
+      Live : in out Live_Count;
       R    : Log_Record)
    is
       I : constant Natural := Find (T, Live, R.K);
@@ -267,6 +271,7 @@ package body Legder.Store with SPARK_Mode is
 
                      --  Shift entries right to make room.
                      for J in reverse Position .. Live loop
+                        pragma Loop_Invariant (J < Max_Entries);
                         T (Entry_Index (J + 1)) :=
                           T (Entry_Index (J));
                      end loop;
@@ -306,7 +311,7 @@ package body Legder.Store with SPARK_Mode is
    procedure Open (S : out Store; Replayed : out Natural) is
       Recovered_Log : L.State;
       Recovered_Table : Entry_Array := [others => <>];
-      Recovered_Live : Natural := 0;
+      Recovered_Live : Live_Count := 0;
 
       procedure Visit (R : Log_Record);
 
@@ -321,7 +326,7 @@ package body Legder.Store with SPARK_Mode is
       Replay_All (Recovered_Log);
       S.Log := Recovered_Log;
       S.Table := Recovered_Table;
-      S.Live := Live_Count (Recovered_Live);
+      S.Live := Recovered_Live;
    end Open;
 
    ---------
