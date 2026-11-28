@@ -46,7 +46,36 @@ begin
 
    Ada.Text_IO.Put_Line ("Invalid File Size Test Passed!");
 
-   -- Test 2: Write and Sync
+   -- Test 2: Recover from a temporary file left by interrupted creation.
+   if Ada.Directories.Exists ("creation_device.dat") then
+      Ada.Directories.Delete_File ("creation_device.dat");
+   end if;
+   if Ada.Directories.Exists ("creation_device.dat.initializing") then
+      Ada.Directories.Delete_File ("creation_device.dat.initializing");
+   end if;
+
+   declare
+      Partial_File : Ada.Streams.Stream_IO.File_Type;
+   begin
+      Ada.Streams.Stream_IO.Create
+        (Partial_File,
+         Ada.Streams.Stream_IO.Out_File,
+         "creation_device.dat.initializing");
+      Ada.Streams.Stream_IO.Close (Partial_File);
+   end;
+
+   Legder.File_Device.Initialize ("creation_device.dat");
+   Legder.File_Device.Read (0, Read_Data);
+   if Read_Data /= Legder.Block'(others => 16#FF#) then
+      Legder.File_Device.Close;
+      raise Program_Error with "Test failed: interrupted creation not repaired";
+   end if;
+   Legder.File_Device.Close;
+   Ada.Directories.Delete_File ("creation_device.dat");
+
+   Ada.Text_IO.Put_Line ("Interrupted Creation Recovery Test Passed!");
+
+   -- Test 3: Write and Sync
    Legder.File_Device.Initialize ("sync_device_test.dat");
 
    declare
@@ -70,7 +99,7 @@ begin
    Legder.File_Device.Sync;
    Legder.File_Device.Close;
 
-   -- Test 3: Reopen and verify persistence
+   -- Test 4: Reopen and verify persistence
    Legder.File_Device.Initialize ("sync_device_test.dat");
 
    Legder.File_Device.Read (0, Read_Data);

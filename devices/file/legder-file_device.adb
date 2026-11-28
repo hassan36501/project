@@ -18,14 +18,34 @@ package body Legder.File_Device with SPARK_Mode => Off is
      return Interfaces.C.int;
    pragma Import (C, Sync_File, "legder_sync_file");
 
+   procedure Sync_Path (Path : String) is
+      Path_C : Interfaces.C.Strings.chars_ptr :=
+        Interfaces.C.Strings.New_String (Path);
+      Result : Interfaces.C.int;
+   begin
+      Result := Sync_File (Path_C);
+      Interfaces.C.Strings.Free (Path_C);
+      Path_C := Interfaces.C.Strings.Null_Ptr;
+      if Result /= 0 then
+         raise Program_Error with "File synchronization failed";
+      end if;
+   exception
+      when others =>
+         if Path_C /= Interfaces.C.Strings.Null_Ptr then
+            Interfaces.C.Strings.Free (Path_C);
+         end if;
+         raise;
+   end Sync_Path;
+
    Device_File : Block_IO.File_Type;
    Device_Path : Unbounded_String;
    Is_Open     : Boolean := False;
 
-   File_Size : constant Block_IO.Count := 256;
+   File_Size : constant Block_IO.Count := Block_IO.Count (Block_Count) + 1;
 
    procedure Initialize (Path : String) is
       Erased : constant Legder.Block := [others => 16#FF#];
+      Temp_Path : constant String := Path & ".initializing";
    begin
       if Is_Open then
          Close;
@@ -36,11 +56,23 @@ package body Legder.File_Device with SPARK_Mode => Off is
       if Ada.Directories.Exists (Path) then
          Block_IO.Open (Device_File, Block_IO.Inout_File, Path);
       else
-         Block_IO.Create (Device_File, Block_IO.Inout_File, Path);
+         if Ada.Directories.Exists (Temp_Path) then
+            Ada.Directories.Delete_File (Temp_Path);
+         end if;
 
-         for I in 1 .. 256 loop
-            Block_IO.Write (Device_File, Erased);
+         Block_IO.Create (Device_File, Block_IO.Inout_File, Temp_Path);
+
+         for I in Legder.Block_Index range 0 .. Block_Count loop
+            Block_IO.Write
+              (Device_File,
+               Erased,
+               To => Block_IO.Positive_Count (I + 1));
          end loop;
+
+         Block_IO.Close (Device_File);
+         Sync_Path (Temp_Path);
+         Ada.Directories.Rename (Temp_Path, Path);
+         Block_IO.Open (Device_File, Block_IO.Inout_File, Path);
       end if;
 
       if Block_IO.Size (Device_File) /= File_Size then
@@ -98,24 +130,7 @@ package body Legder.File_Device with SPARK_Mode => Off is
       Block_IO.Close (Device_File);
       Is_Open := False;
 
-      declare
-         Path_C : Interfaces.C.Strings.chars_ptr :=
-           Interfaces.C.Strings.New_String (To_String (Device_Path));
-         Result : Interfaces.C.int;
-      begin
-         Result := Sync_File (Path_C);
-         Interfaces.C.Strings.Free (Path_C);
-         Path_C := Interfaces.C.Strings.Null_Ptr;
-         if Result /= 0 then
-            raise Program_Error with "File synchronization failed";
-         end if;
-      exception
-         when others =>
-            if Path_C /= Interfaces.C.Strings.Null_Ptr then
-               Interfaces.C.Strings.Free (Path_C);
-            end if;
-            raise;
-      end;
+      Sync_Path (To_String (Device_Path));
 
       Block_IO.Open
         (Device_File,

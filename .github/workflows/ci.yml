@@ -37,20 +37,19 @@ jobs:
           alr -n build
           alr -n run
 
-      - name: File device tests
+      - name: File device tests and process-crash checks
         run: |
           cd devices/file
+          alr -n exec -- gprbuild -P legder_file_device.gpr
           alr -n exec -- gprbuild -P file_device_test.gpr
-          alr -n exec -- gprbuild -P file_device_showcase.gpr
-
           device_dir="$PWD"
           temp_dir="$(mktemp -d)"
           trap 'rm -rf "$temp_dir"' EXIT
           cd "$temp_dir"
-
           "$device_dir/test_bin/file_device_test"
-          "$device_dir/showcase_bin/file_device_showcase"
-          "$device_dir/showcase_bin/file_device_showcase"
+          "$device_dir/bin/file_device_showcase"
+          "$device_dir/bin/file_device_showcase"
+          bash "$device_dir/crash_test.sh"
 
       - name: Install GNATprove
         uses: alire-project/alr-install@v2

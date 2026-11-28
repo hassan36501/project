@@ -8,7 +8,9 @@ project Legder_File_Device is
    for Exec_Dir use "bin";
    for Create_Missing_Dirs use "True";
    for Main use
-     ("file_device_showcase.adb", "file_device_test.adb");
+     ("file_device_showcase.adb",
+      "file_device_test.adb",
+      "file_device_crash_driver.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

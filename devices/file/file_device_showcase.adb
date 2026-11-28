@@ -46,6 +46,7 @@ procedure File_Device_Showcase is
    Found   : Boolean;
    N       : Natural;
    Got     : Value;
+   Present : Boolean;
 
 begin
    Dev.Initialize ("ledger_store.dat");
@@ -58,16 +59,20 @@ begin
       KV.Open (S, N);
       Put_Line ("  Recovered records:" & N'Image);
 
-      KV.Put (S, K ("alpha"), V ("100"), OK);
-
-      if not OK then
-         raise Program_Error with "Put failed";
+      KV.Get (S, K ("alpha"), Got, Present);
+      if not Present or else not Same (Got, V ("100")) then
+         KV.Put (S, K ("alpha"), V ("100"), OK);
+         if not OK then
+            raise Program_Error with "Put failed";
+         end if;
       end if;
 
-      KV.Put (S, K ("beta"), V ("200"), OK);
-
-      if not OK then
-         raise Program_Error with "Put failed";
+      KV.Get (S, K ("beta"), Got, Present);
+      if not Present or else not Same (Got, V ("200")) then
+         KV.Put (S, K ("beta"), V ("200"), OK);
+         if not OK then
+            raise Program_Error with "Put failed";
+         end if;
       end if;
    end;
 
