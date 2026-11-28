@@ -1,5 +1,4 @@
 with Ada.Directories;
-with Ada.Strings.Unbounded;
 with Interfaces.C;
 with Interfaces.C.Strings;
 with System;
@@ -10,8 +9,6 @@ package body Legder.File_Device with SPARK_Mode => Off is
    use type Interfaces.C.long_long;
    use type Interfaces.C.unsigned;
    use type Interfaces.C.Strings.chars_ptr;
-
-   use Ada.Strings.Unbounded;
 
    function C_Open
      (Path : Interfaces.C.Strings.chars_ptr;
@@ -37,7 +34,6 @@ package body Legder.File_Device with SPARK_Mode => Off is
    function C_Close return Interfaces.C.int;
    pragma Import (C, C_Close, "legder_close_device");
 
-   Device_Path : Unbounded_String;
    Is_Open     : Boolean := False;
 
    File_Size : constant Interfaces.C.long_long :=
@@ -77,8 +73,6 @@ package body Legder.File_Device with SPARK_Mode => Off is
       if Is_Open then
          Close;
       end if;
-
-      Device_Path := To_Unbounded_String (Path);
 
       if Ada.Directories.Exists (Path) then
          With_C_Path (Path, Create_New => False);

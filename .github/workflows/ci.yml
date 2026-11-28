@@ -39,17 +39,29 @@ jobs:
 
       - name: File device tests and process-crash checks
         run: |
-          cd devices/file
-          alr -n exec -- gprbuild -P legder_file_device.gpr
-          alr -n exec -- gprbuild -P file_device_test.gpr
-          device_dir="$PWD"
-          temp_dir="$(mktemp -d)"
-          trap 'rm -rf "$temp_dir"' EXIT
-          cd "$temp_dir"
-          "$device_dir/test_bin/file_device_test"
-          "$device_dir/bin/file_device_showcase"
-          "$device_dir/bin/file_device_showcase"
-          bash "$device_dir/crash_test.sh"
+          diagnostics="$RUNNER_TEMP/file-device-tests.log"
+          set +e
+          (
+            set -euo pipefail
+            cd devices/file
+            alr -n exec -- gprbuild -P legder_file_device.gpr
+            alr -n exec -- gprbuild -P file_device_test.gpr
+            device_dir="$PWD"
+            temp_dir="$(mktemp -d)"
+            trap 'rm -rf "$temp_dir"' EXIT
+            cd "$temp_dir"
+            "$device_dir/test_bin/file_device_test"
+            "$device_dir/bin/file_device_showcase"
+            "$device_dir/bin/file_device_showcase"
+            bash "$device_dir/crash_test.sh"
+          ) 2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 30 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=File device failure details::$details"
+          fi
+          exit "$result"
 
       - name: Install GNATprove
         uses: alire-project/alr-install@v2
