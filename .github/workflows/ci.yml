@@ -67,6 +67,14 @@ jobs:
           alr -n exec -- gnatprove -P legder.gpr --mode=all 2>&1 | tee "$output"
           result=${PIPESTATUS[0]}
           set -e
+          proof_log="obj/gnatprove/gnatprove.out"
+          if [[ -f "$proof_log" ]]; then
+            {
+              echo
+              echo "Detailed GNATprove output from $proof_log:"
+              cat "$proof_log"
+            } >> "$output"
+          fi
           echo "GNATprove --mode=all exit code: $result"
           diagnostics="$(tail -n 100 "$output" | tr '\n' '|')"
           echo "::notice title=GNATprove all-mode result::exit=$result; $diagnostics"
