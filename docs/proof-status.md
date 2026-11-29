@@ -85,12 +85,12 @@ tests, successful flow analysis, or a proof attempt that did not complete.
 
 ## GitHub Actions
 
-The latest recorded successful run in the repository notes is for an older
-commit, `f9c178c` ([run](https://github.com/hassan36501/project/actions/runs/46195668226)).
-The current branch's latest Actions result was not accessible during this
-review, so no current branch CI status is claimed. The workflow makes the
-instantiated and record proof attempts non-blocking; build, tests, file-device
-checks, and flow analysis remain blocking.
+The latest observed GitHub Actions run for commit `73048de` on
+`fix/review-findings` is CI #56 and is green (confirmed on the repository's
+Actions page on 2026-11-29). The workflow makes the instantiated and record
+proof attempts non-blocking; build, tests, file-device checks, and flow
+analysis remain blocking. A green workflow therefore does not mean all
+deductive proof obligations passed.
 
 The file device uses OS synchronization (`fsync` on POSIX and `_commit` on
 Windows). Its tests cover invalid file size, interrupted initialization,

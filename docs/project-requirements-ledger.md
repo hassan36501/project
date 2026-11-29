@@ -21,7 +21,7 @@ not imply physical hardware behavior that has not been tested.
 | 10 | Compare the database with a reference key-value model | **Complete** | Tests compare 512 operations and the reopened state against the reference model. |
 | 11 | Add Pre/Post/Global contracts and ghost-model verification for Put, Delete, and Open | **Partial** | Store contracts and ghost model exist, and flow analysis passes. Deductive Store proof is incomplete; `Open` does not yet specify exact equality with a formal replay model. |
 | 12 | Write a 1-2 page two-region compaction design with failure scenarios | **Complete** | `compaction-design.md` documents the two-region protocol and failures before, during, and after switching. Compaction implementation was not requested. |
-| 13 | Maintain passing CI | **Partial / remote status unknown** | CI workflow includes blocking build, tests, device checks, and flow analysis. Deductive proof attempts are non-blocking. Current GitHub Actions status was not available during this review. |
+| 13 | Maintain passing CI | **Complete for commit 73048de** | GitHub Actions CI run #56 for commit `73048de` on `fix/review-findings` is green (confirmed from the GitHub Actions page). Deductive proof attempts are non-blocking, so this green result does not mean every proof obligation passed. |
 
 ## Local verification on this review
 
@@ -39,7 +39,6 @@ not imply physical hardware behavior that has not been tested.
 
 ## Summary
 
-Of the 12 numbered requirements actually supplied, 8 are complete and 4 are
+Of the 12 numbered requirements actually supplied, 9 are complete and 3 are
 partial. Physical power-loss validation requires access to the intended board
-and storage medium. Full Log/Store deductive proof and a verified current
-GitHub Actions result remain outstanding.
+and storage medium. Full Log/Store deductive proof remains outstanding.

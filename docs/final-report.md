@@ -16,10 +16,10 @@ The current log is append-only and does not compact.
 
 ## What is established
 
-The last recorded successful GitHub Actions run is for older commit
-[`f9c178c`](https://github.com/hassan36501/project/actions/runs/46195668226).
-The current branch's latest Actions result was not accessible during this
-review, so this report does not claim current remote CI status.
+GitHub Actions CI run #56 for commit `73048de` on `fix/review-findings` is
+green, as observed on the repository's Actions page on 2026-11-29. The workflow
+keeps the instantiated deductive proof attempts non-blocking, so green CI does
+not mean every formal obligation passed.
 
 Alire 2.1.1 and GNAT are available locally through `C:\ALIRE\bin\alr.exe`.
 The library built successfully, and the unit suite completed with
