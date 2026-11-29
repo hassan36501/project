@@ -45,7 +45,14 @@ package Legder.Store with SPARK_Mode is
    function Count (S : Store) return Natural;
    --  Live keys.
 
-   function Is_Open (S : Store) return Boolean;
+   function Is_Open (S : Store) return Boolean
+     with Ghost;
+
+   function Has_Key (S : Store; K : Key) return Boolean
+     with Ghost;
+
+   function Has_Value (S : Store; K : Key; V : Value) return Boolean
+     with Ghost;
 
    function Model_Of (S : Store) return Model_Array
      with Ghost;
@@ -53,7 +60,11 @@ package Legder.Store with SPARK_Mode is
    function Key_Before (Left, Right : Key) return Boolean
      with Ghost;
 
-   function Model_Ordered (M : Model_Array) return Boolean
+   function Model_Ordered (M : Model_Array; Live : Natural) return Boolean
+     with Ghost,
+       Pre => Live <= M'Length;
+
+   function Model_Count (M : Model_Array) return Natural
      with Ghost;
 
    function Model_Equal
@@ -64,10 +75,14 @@ package Legder.Store with SPARK_Mode is
    --  for the specified key.
    function Model_Equal_Except
      (Left, Right : Model_Array;
+      Left_Live, Right_Live : Natural;
       Except_Key  : Key) return Boolean
      with
        Ghost,
-       Pre => Model_Ordered (Left) and then Model_Ordered (Right);
+       Pre => Left_Live <= Left'Length
+              and then Right_Live <= Right'Length
+              and then Model_Ordered (Left, Left_Live)
+              and then Model_Ordered (Right, Right_Live);
 
    function Model_Contains
      (M : Model_Array;
@@ -84,7 +99,7 @@ package Legder.Store with SPARK_Mode is
    procedure Open (S : out Store; Replayed : out Natural)
      with Post => Is_Open (S)
                  and then Count (S) <= Replayed
-                 and then Model_Ordered (Model_Of (S));
+                 and then Model_Ordered (Model_Of (S), Count (S));
    --  Recovers from the device. Replayed is the number of committed
    --  records found and applied.
 
@@ -97,13 +112,16 @@ package Legder.Store with SPARK_Mode is
      Pre => Is_Open (S),
      Post =>
        (if not Success then
-           Model_Equal (Model_Of (S), Model_Of (S)'Old)
+           Is_Open (S)
+           and then Model_Equal (Model_Of (S), Model_Of (S)'Old)
         else
-           Model_Contains (Model_Of (S), K)
-           and then Model_Value (Model_Of (S), K) = V
+           Is_Open (S)
+           and then Has_Key (S, K)
+           and then Has_Value (S, K, V)
            and then
              Model_Equal_Except
-               (Model_Of (S)'Old, Model_Of (S), K));
+               (Model_Of (S)'Old, Model_Of (S),
+                Count (S)'Old, Count (S), K));
    --  Durable on return with Success. False when the log is full or
    --  the table is full and K is new. A failed Put preserves the model.
 
@@ -115,12 +133,15 @@ package Legder.Store with SPARK_Mode is
      Pre => Is_Open (S),
      Post =>
        (if not Success then
-           Model_Equal (Model_Of (S), Model_Of (S)'Old)
+           Is_Open (S)
+           and then Model_Equal (Model_Of (S), Model_Of (S)'Old)
         else
-           not Model_Contains (Model_Of (S), K)
+           Is_Open (S)
+           and then not Has_Key (S, K)
            and then
              Model_Equal_Except
-               (Model_Of (S)'Old, Model_Of (S), K));
+               (Model_Of (S)'Old, Model_Of (S),
+                Count (S)'Old, Count (S), K));
    --  Durable on return with Success. Deleting an absent key is a
    --  successful no-op that still writes a record. A failed Delete
    --  preserves the model.
@@ -134,10 +155,10 @@ package Legder.Store with SPARK_Mode is
      Pre => Is_Open (S),
      Post =>
        (if Found then
-           Model_Contains (Model_Of (S), K)
-           and then Model_Value (Model_Of (S), K) = V
+           Has_Key (S, K)
+           and then Has_Value (S, K, V)
         else
-           not Model_Contains (Model_Of (S), K));
+           not Has_Key (S, K));
 
 private
 

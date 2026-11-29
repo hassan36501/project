@@ -1,5 +1,70 @@
+Historical completed GNATprove run for the pre-record-contract working tree.
 Command: alr exec -- gnatprove -P legder.gpr --mode=all
+Result: exit code 0; 116 checks proved, 0 unproved, 0 assumptions.
+Important: this run analyzed only non-generic library units. It predates the current Encode/Decode and harness edits; it is not proof evidence for the current source.
+The current full-mode run has not completed. See docs/proof-status.md for the current status.
 
-Result: Not started. PowerShell reported that `alr` is not recognized as a
-cmdlet, function, script file, or executable program. No GNATprove checks
-or proof obligations were produced.
+Raw output from obj/gnatprove/gnatprove.out at the last completed run:
+=========================
+Summary of SPARK analysis
+=========================
+
+----------------------------------------------------------------------------------------------------------
+SPARK Analysis results        Total        Flow                             Provers   Justified   Unproved
+----------------------------------------------------------------------------------------------------------
+Data Dependencies                 3           3                                   .           .          .
+Flow Dependencies                 .           .                                   .           .          .
+Initialization                    4           4                                   .           .          .
+Non-Aliasing                      .           .                                   .           .          .
+Run-time Checks                  71           .                71 (CVC5 99%, Z3 1%)           .          .
+Assertions                       14           .               14 (CVC5 79%, Z3 21%)           .          .
+Functional Contracts             16           .    16 (CVC5 83%, Trivial 9%, Z3 9%)           .          .
+LSP Verification                  .           .                                   .           .          .
+Termination                       8           8                                   .           .          .
+Concurrency                       .           .                                   .           .          .
+----------------------------------------------------------------------------------------------------------
+Total                           116    15 (13%)                           101 (87%)           .          .
+
+
+max steps used for successful proof: 685
+
+============================
+Most difficult proved checks
+============================
+
+No check found with max time greater than 1 second
+
+========================
+Detailed analysis report
+========================
+
+Analyzed 5 units
+in unit legder, 5 subprograms and packages out of 5 analyzed
+  Legder at legder.ads:9 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder."=" at legder.ads:54 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (2 checks)
+  Legder.CRC at legder.ads:79 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (2 checks)
+  Legder.Key at legder.ads:44 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.Same at legder.ads:59 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (2 checks)
+in unit legder-log, 0 subprograms and packages out of 0 analyzed
+flow analysis and proof skipped for this unit (generic unit is not analyzed)
+in unit legder-ram_device, 9 subprograms and packages out of 9 analyzed
+  Legder.RAM_Device at legder-ram_device.ads:13 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.RAM_Device.Drop_Unsynced at legder-ram_device.ads:25 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.RAM_Device.Erase at legder-ram_device.ads:21 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.RAM_Device.Read at legder-ram_device.ads:17 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (3 checks)
+  Legder.RAM_Device.Sync at legder-ram_device.ads:19 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (1 checks)
+  Legder.RAM_Device.Syncs at legder-ram_device.ads:28 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.RAM_Device.Tear_Next_Write at legder-ram_device.ads:24 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.RAM_Device.Write at legder-ram_device.ads:18 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (6 checks)
+  Legder.RAM_Device.Writes at legder-ram_device.ads:27 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+in unit legder-record_format, 8 subprograms and packages out of 8 analyzed
+  Legder.Record_Format at legder-record_format.ads:26 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.Record_Format.Decode at legder-record_format.ads:50 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (43 checks)
+  Legder.Record_Format.Encode at legder-record_format.ads:47 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (18 checks)
+  Legder.Record_Format.Equivalent at legder-record_format.ads:38 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (0 checks)
+  Legder.Record_Format.Get_U32 at legder-record_format.adb:13 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (5 checks)
+  Legder.Record_Format.Get_U64 at legder-record_format.adb:28 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (9 checks)
+  Legder.Record_Format.Put_U32 at legder-record_format.adb:23 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (5 checks)
+  Legder.Record_Format.Put_U64 at legder-record_format.adb:42 flow analyzed (0 errors, 0 checks, 0 warnings and 0 pragma Assume statements) and proved (5 checks)
+in unit legder-store, 0 subprograms and packages out of 0 analyzed
+flow analysis and proof skipped for this unit (generic unit is not analyzed)

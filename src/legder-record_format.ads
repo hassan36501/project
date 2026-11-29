@@ -24,8 +24,31 @@
 --        proof obligation: CRC is not a proof.)
 
 package Legder.Record_Format with SPARK_Mode is
-
    Magic : constant := 16#4C444752#;
+
+   function Get_U32 (B : Block; At_Off : Block_Offset) return CRC32
+     with
+       Pre  => At_Off <= Block_Size - 4,
+       Post =>
+         Get_U32'Result =
+           CRC32 (B (At_Off))
+           + CRC32 (B (At_Off + 1)) * 256
+           + CRC32 (B (At_Off + 2)) * 65_536
+           + CRC32 (B (At_Off + 3)) * 16_777_216;
+
+   function Get_U64 (B : Block; At_Off : Block_Offset) return Sequence
+     with
+       Pre  => At_Off <= Block_Size - 8,
+       Post =>
+         Get_U64'Result =
+           Sequence (B (At_Off))
+           + Sequence (B (At_Off + 1)) * 256
+           + Sequence (B (At_Off + 2)) * 65_536
+           + Sequence (B (At_Off + 3)) * 16_777_216
+           + Sequence (B (At_Off + 4)) * 4_294_967_296
+           + Sequence (B (At_Off + 5)) * 1_099_511_627_776
+           + Sequence (B (At_Off + 6)) * 281_474_976_710_656
+           + Sequence (B (At_Off + 7)) * 72_057_594_037_927_936;
 
    type Op_Kind is (Put, Delete);
 
@@ -35,6 +58,53 @@ package Legder.Record_Format with SPARK_Mode is
       K    : Key;
       V    : Value;   --  ignored when Kind = Delete
    end record;
+
+   function Magic_Valid (B : Block) return Boolean is
+     (B (0) = 16#52# and then B (1) = 16#47#
+      and then B (2) = 16#44# and then B (3) = 16#4C#)
+     with Global => null;
+
+   function Header_Valid (B : Block) return Boolean is
+     (B (12) <= 1
+      and then Natural (B (13)) <= Max_Key
+      and then Natural (B (14)) + 256 * Natural (B (15)) <= Max_Value
+      and then
+        (if B (12) = 1 then B (14) = 0 and then B (15) = 0 else True))
+     with Global => null;
+
+   function Reserved_Zero (B : Block) return Boolean is
+     (for all I in 304 .. 507 => B (I) = 0)
+     with Global => null;
+
+   function Checksum_Valid (B : Block) return Boolean is
+     (Get_U32 (B, 508) = CRC (B (0 .. 507)))
+     with Global => null;
+
+   function Is_Valid_Block (B : Block) return Boolean is
+     (Magic_Valid (B)
+      and then Header_Valid (B)
+      and then Reserved_Zero (B)
+      and then Checksum_Valid (B))
+     with Global => null;
+
+   function Sequence_Of (B : Block) return Sequence is
+     (Get_U64 (B, 4))
+     with Global => null;
+
+   function Encodes (B : Block; R : Log_Record) return Boolean is
+     (Sequence_Of (B) = R.Seq
+      and then B (12) = (if R.Kind = Put then 0 else 1)
+      and then B (13) = Byte (R.K.Length)
+      and then Natural (B (14)) + 256 * Natural (B (15))
+        = (if R.Kind = Put then R.V.Length else 0)
+      and then
+        (for all I in 1 .. R.K.Length => B (15 + I) = R.K.Bytes (I))
+      and then
+        (if R.Kind = Put then
+           (for all I in 1 .. R.V.Length => B (47 + I) = R.V.Bytes (I))
+         else True))
+     with Global => null;
+
    function Equivalent (Left, Right : Log_Record) return Boolean is
      (Left.Seq = Right.Seq
       and then Left.Kind = Right.Kind
@@ -42,15 +112,22 @@ package Legder.Record_Format with SPARK_Mode is
       and then
         (if Left.Kind = Put
          then Same (Left.V, Right.V)
-         else Right.V.Length = 0));
+         else True));
 
    procedure Encode (R : Log_Record; B : out Block)
-     with Global => null;
+     with Global => null,
+          Post => Magic_Valid (B)
+                  and then Header_Valid (B)
+                  and then Reserved_Zero (B)
+                  and then Checksum_Valid (B)
+                  and then Encodes (B, R);
 
    procedure Decode (B : Block; R : out Log_Record; Valid : out Boolean)
      with
        Global => null,
        Post =>
+         Valid = Is_Valid_Block (B)
+         and then
          (if Valid then
             R.K.Length = Natural (B (13))
             and then
@@ -69,15 +146,7 @@ package Legder.Record_Format with SPARK_Mode is
              else
                True)
             and then
-            R.Seq =
-              Sequence (B (4))
-              + Sequence (B (5)) * 2 ** 8
-              + Sequence (B (6)) * 2 ** 16
-              + Sequence (B (7)) * 2 ** 24
-              + Sequence (B (8)) * 2 ** 32
-              + Sequence (B (9)) * 2 ** 40
-              + Sequence (B (10)) * 2 ** 48
-              + Sequence (B (11)) * 2 ** 56
+            R.Seq = Sequence_Of (B)
             and then
             R.Kind = (if B (12) = 0 then Put else Delete));
    --  Valid = True only when Magic, lengths, CRC and reserved bytes

@@ -16,27 +16,30 @@ The current log is append-only and does not compact.
 
 ## What is established
 
-GitHub Actions run [CI for commit `f990c72`](https://github.com/hassan36501/project/actions/runs/46191713054)
-passed its `build-test-prove` job. It predates the current working-branch
-changes. It is evidence only for the checks in that run; its GNATprove step
-was flow analysis, not deductive proof.
+The last recorded successful GitHub Actions run is for older commit
+[`f9c178c`](https://github.com/hassan36501/project/actions/runs/46195668226).
+The current branch's latest Actions result was not accessible during this
+review, so this report does not claim current remote CI status.
 
-The code changes on this review branch also passed [CI for commit
-`f9c178c`](https://github.com/hassan36501/project/actions/runs/46195668226),
-including unit tests, file-device checks, the process-crash harness, and
-SPARK flow analysis.
+Alire 2.1.1 and GNAT are available locally through `C:\ALIRE\bin\alr.exe`.
+The library built successfully, and the unit suite completed with
+`all tests passed` after the latest Store recovery-loop changes. The suite covers
+record encoding/invalid records, sequence-gap recovery, RAM crash injection,
+sorted lookup and replay, absent-key deletion, capacity refusal, and 512
+operations against the reference model.
 
-The repository contains tests for record encoding, CRC checks, log
-recovery, RAM fault injection, store operations, binary search, and a
-reference model. The current branch adds tests for reserved bytes, absent
-deletes, replayed sorted lookup, independent table capacity, and a longer
-reference-model run. Those new and existing tests have not been run on this
-machine because GNAT, Alire, and GNATprove are unavailable locally.
+The RAM showcase, file-device suite, and file-device process-crash checks
+passed on the current source. The process-crash harness verifies process
+termination and recovery only; it does not model loss of power or
+operating-system caches.
 
-No formal goal is marked proved. R1, R2, L1, and S1 remain unestablished;
-L2/L3 device durability modeling is outside the current project scope. See
-[`proof-status.md`](proof-status.md) for the GNATprove attempt and the
-current contract limitations.
+Current-source all-mode proof completed for the root project (192 checks)
+and the record harness (198 checks). The record harness establishes R1 and
+R2. The full instantiated log/store run has 20 unproved checks out of 456;
+`Apply` sortedness and `Put`/`Delete`/`Get` model obligations remain. `Open`
+checks pass in the instantiated run, but its contract does not specify exact
+equality with the replayed log model. Full L1 and S1 are therefore not
+claimed. See [`proof-status.md`](proof-status.md) for commands and details.
 
 ## Crash behavior and hardware
 
@@ -46,15 +49,13 @@ a power cut: it leaves the operating system and device powered, and cached
 writes may still reach storage. Neither test establishes physical
 hardware durability.
 
-There is no board-specific SD or internal-flash device in the repository.
-That hardware demonstration remains unfinished and requires a selected
-board, storage driver, and a documented `Sync` implementation.
+SD-card and flash hardware support is not implemented.
 
-The file device still closes and reopens its data file around `Sync`, which
-is simple but costly. Tests for short reads and injected operating-system
-I/O failures are still missing. The ghost model's ordered comparisons are
-linear now, but copying fixed-size model snapshots under runtime assertions
-has not been measured on a small embedded stack.
+The file device uses `fsync` on POSIX and `_commit` on Windows. Its tests
+cover short reads and a synchronization failure as well as persistence and
+initialization failures. The ghost model's ordered comparisons are linear
+now, but copying fixed-size model snapshots under runtime assertions has
+not been measured on a small embedded stack.
 
 ## Compaction design
 
@@ -69,9 +70,7 @@ only; compaction is not implemented.
 ## AI-use disclosure
 
 AI assistance was used to review the repository, suggest code and test
-changes, and draft this report. Suggestions were compared with the source
-and project plan, but the branch has not been compiled, tested, or proved;
-team review remains necessary. The team should add any AI tools used by
-members outside this work and confirm the final disclosure before
-submission. No unverified AI-generated claim is presented as a test or
-proof result here.
+changes, and draft this report. The current library build and unit tests
+passed locally. Current-source deductive proof is incomplete; the team
+should review the changes and confirm the final disclosure before
+submission. No incomplete proof attempt is presented as a proof result.

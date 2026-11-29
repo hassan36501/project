@@ -161,6 +161,7 @@ procedure Tests is
       N    : Natural;
       OK   : Boolean;
       Seen : Natural := 0;
+      Visited : Natural;
 
       procedure Visit (R : Log_Record) is
       begin
@@ -192,8 +193,8 @@ procedure Tests is
       Check ("reopen finds 3",
              N = 3 and S.Head = 3 and S.Last_Seq = 3);
 
-      Scan (S);
-      Check ("scan visits 3", Seen = 3);
+      Scan (S, Visited);
+      Check ("scan visits 3", Seen = 3 and then Visited = 3);
 
       -- Test torn write recovery.
       Dev.Tear_Next_Write;
@@ -224,6 +225,8 @@ procedure Tests is
       L.Open (S, N);
       Check ("stale valid block with wrong seq stops recovery",
              N = 4);
+      Scan (S, Visited);
+      Check ("scan stops before stale sequence", Visited = 4);
       -- Clear stale block before testing unsynced write.
       declare
          B : constant Block := [others => 16#FF#];

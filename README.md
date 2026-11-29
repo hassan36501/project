@@ -14,9 +14,11 @@ power cycles has one of these, usually hand-rolled and usually wrong
 the first three times. The failure is always the same: power goes at
 the wrong moment and the device comes back with half a record.
 
-legder's claim is small and provable: **after any crash, what you read
-back is exactly the set of operations that had been acknowledged, in
-order, and nothing else.**
+Legder commits one operation at a time. After recovery, every operation
+whose `Put` or `Delete` returned success is present in log order. An
+operation interrupted before it returned may be absent or may appear if
+its complete record reached storage; recovery never accepts a torn or
+out-of-sequence record as part of the prefix.
 
 The mechanism:
 
@@ -43,34 +45,29 @@ tests/                        record, log, store, index, and model tests       i
 
 The store uses a sorted fixed-size array with binary-search lookup. The
 log is append-only and has no compaction: once its device is full, an
-append fails. The file device is a desktop implementation; this
-repository does not currently include a board-specific device or a
-hardware power-loss demonstration. The RAM crash simulator and the
-file-device tests cover different scenarios and should not be treated
-as proof of physical-device durability.
+append fails. The file device is a desktop implementation. SD-card and
+flash hardware support is not implemented. The RAM crash simulator and
+file-device tests cover different scenarios and should not be treated as
+proof of physical-device durability.
 
-The current CI workflow builds the library, runs the test and showcase
-programs, runs file-device tests, installs GNATprove, and runs SPARK
-flow analysis. A successful flow analysis does not mean that the
-deductive proof milestones R1, R2, L1, or S1 have been discharged. See
-[`docs/proof-status.md`](docs/proof-status.md) for the recorded status
-and required follow-up.
+The CI workflow builds the library, runs tests and showcases, checks the
+file device, and runs SPARK flow analysis. It also makes non-blocking
+all-mode proof attempts for the record format and instantiated log/store.
+Passing flow analysis or tests does not establish a deductive proof. See
+[`docs/proof-status.md`](docs/proof-status.md) for the recorded results.
 
 Read `ARCHITECTURE.md` before touching anything.
 
 ## Development goals
 
-1. **Prove the record format.** Run `Legder.Record_Format` under
-   `gnatprove --mode=all`: index safety (R2) and, if you can, the
-   round trip (R1). First real proof, small package.
-2. **Hardware device.** Implement Read/Write/Sync over a selected SD or
-   flash target and demonstrate recovery on that hardware. The desktop
-   file device exists; the hardware target remains future work.
-3. **Compaction.** The design is documented in
+1. **Complete the instantiated Log/Store proof.** Discharge recovery-prefix
+   obligations and prove `Put`, `Delete`, and `Open` against the ghost map.
+2. **Compaction.** The design is documented in
    [`docs/compaction-design.md`](docs/compaction-design.md), but the
    implementation is future work and is not part of the current scope.
-4. **Prove S1.** State the store's meaning as a ghost functional map
-   and prove Put, Delete and Open against it. The year's headline.
+3. **Hardware durability.** Validate the device `Sync` contract on the
+   intended embedded storage hardware; desktop process-crash tests do not
+   establish behavior during physical power loss.
 
 ## Build
 
@@ -78,11 +75,25 @@ Three [Alire](https://alire.ada.dev) crates; showcase and tests pin
 the library by path.
 
 ```
-alr build                       # library
-cd showcase && alr build && alr run
-cd tests && alr build && ./bin/tests
-alr with gnatprove && alr exec -- gnatprove -P legder.gpr --mode=flow
+alr build
+Set-Location showcase
+alr build
+alr run
+Set-Location ..\tests
+alr build
+.\bin\tests.exe
+Set-Location ..
+alr gnatprove --mode=flow --checks-as-errors=on
+alr exec -- gnatprove -P legder.gpr --mode=all --checks-as-errors=on
+alr exec -- gnatprove -P tests/record_proof_harness.gpr --mode=all --checks-as-errors=on
+alr exec -- gnatprove -P tests/proof_harness.gpr --mode=all --checks-as-errors=on
 ```
+
+The record and instantiated proof commands are proof attempts. Check their
+GNATprove summaries before treating R1, L1, or S1 as discharged. The
+instantiated harness exercises both the log and the store; see
+[`docs/proof-status.md`](docs/proof-status.md) for the latest recorded local
+results and limitations.
 
 For the desktop file-device checks, see the `File device tests` step in
 `.github/workflows/ci.yml` for the commands and temporary working
