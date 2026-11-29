@@ -1,0 +1,18 @@
+with "../legder";
+
+project Record_Proof_Harness is
+   for Source_Dirs use ("src");
+   for Object_Dir use "record_proof_obj";
+   for Exec_Dir use "record_proof_bin";
+   for Main use ("record_proof_harness.adb");
+   for Create_Missing_Dirs use "True";
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-gnatVa");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use ("--level=1", "-j0");
+   end Prove;
+end Record_Proof_Harness;

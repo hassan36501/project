@@ -23,7 +23,17 @@ jobs:
         run: alr -n update
 
       - name: Build library
-        run: alr -n build
+        run: |
+          diagnostics="$RUNNER_TEMP/library-build.log"
+          set +e
+          alr -n build 2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 30 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=Library build failure details::$details"
+          fi
+          exit "$result"
 
       - name: Tests
         run: |
@@ -37,20 +47,31 @@ jobs:
           alr -n build
           alr -n run
 
-      - name: File device tests
+      - name: File device tests and process-crash checks
         run: |
-          cd devices/file
-          alr -n exec -- gprbuild -P file_device_test.gpr
-          alr -n exec -- gprbuild -P file_device_showcase.gpr
-
-          device_dir="$PWD"
-          temp_dir="$(mktemp -d)"
-          trap 'rm -rf "$temp_dir"' EXIT
-          cd "$temp_dir"
-
-          "$device_dir/test_bin/file_device_test"
-          "$device_dir/showcase_bin/file_device_showcase"
-          "$device_dir/showcase_bin/file_device_showcase"
+          diagnostics="$RUNNER_TEMP/file-device-tests.log"
+          set +e
+          (
+            set -euo pipefail
+            cd devices/file
+            alr -n exec -- gprbuild -P legder_file_device.gpr
+            alr -n exec -- gprbuild -P file_device_test.gpr
+            device_dir="$PWD"
+            temp_dir="$(mktemp -d)"
+            trap 'rm -rf "$temp_dir"' EXIT
+            cd "$temp_dir"
+            "$device_dir/test_bin/file_device_test"
+            "$device_dir/bin/file_device_showcase"
+            "$device_dir/bin/file_device_showcase"
+            bash "$device_dir/crash_test.sh"
+          ) 2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 30 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=File device failure details::$details"
+          fi
+          exit "$result"
 
       - name: Install GNATprove
         uses: alire-project/alr-install@v2
@@ -59,3 +80,84 @@ jobs:
 
       - name: SPARK flow analysis
         run: alr -n gnatprove --mode=flow --checks-as-errors=on
+
+      - name: Attempt instantiated store and log proof
+        continue-on-error: true
+        run: |
+          diagnostics="$RUNNER_TEMP/gnatprove-instances.log"
+          set +e
+          alr -n exec -- gnatprove -P tests/proof_harness.gpr \
+            --mode=all --checks-as-errors=on --level=1 --timeout=5 \
+            2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 40 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=Instantiated proof details::$details"
+          fi
+          exit "$result"
+
+      - name: Attempt record round-trip proof
+        continue-on-error: true
+        run: |
+          diagnostics="$RUNNER_TEMP/record-proof.log"
+          set +e
+          alr -n exec -- gnatprove -P tests/record_proof_harness.gpr \
+            --mode=all --checks-as-errors=on --level=1 --timeout=5 \
+            2>&1 | tee "$diagnostics"
+          result=${PIPESTATUS[0]}
+          set -e
+          if [[ $result -ne 0 ]]; then
+            details="$(tail -n 40 "$diagnostics" | tr '\n' '|')"
+            echo "::error title=Record round-trip proof details::$details"
+          fi
+          exit "$result"
+
+      - name: GNATprove all-mode attempt
+        continue-on-error: true
+        run: |
+          output="$RUNNER_TEMP/gnatprove-mode-all-output.txt"
+          set +e
+          alr -n exec -- gnatprove -P legder.gpr --mode=all \
+            --checks-as-errors=on --level=1 --timeout=5 \
+            2>&1 | tee "$output"
+          result=${PIPESTATUS[0]}
+          set -e
+          proof_log="obj/gnatprove/gnatprove.out"
+          if [[ -f "$proof_log" ]]; then
+            {
+              echo
+              echo "Detailed GNATprove output from $proof_log:"
+              cat "$proof_log"
+            } >> "$output"
+            summary="$(sed -n '/Summary of SPARK analysis/,/max steps used/p' "$proof_log" | tr '\n' '|')"
+            echo "::notice title=GNATprove totals::$summary"
+            for unit in legder-record_format legder-log legder-store; do
+              unit_output="$(awk -v target="$unit" '
+              index($0, "in unit " target) == 1 { found = 1 }
+              found && index($0, "in unit ") == 1
+                && index($0, "in unit " target) != 1 { exit }
+                found { print }
+              ' "$proof_log" | tr '\n' '|')"
+              echo "::notice title=GNATprove $unit::$unit_output"
+            done
+          fi
+          echo "GNATprove --mode=all exit code: $result"
+          diagnostics="$(tail -n 100 "$output" | tr '\n' '|')"
+          echo "::notice title=GNATprove all-mode result::exit=$result; $diagnostics"
+          {
+            echo "### GNATprove --mode=all attempt"
+            echo "Exit code: $result"
+            echo '```text'
+            tail -n 100 "$output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Save GNATprove all-mode output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnatprove-mode-all-output
+          path: ${{ runner.temp }}/gnatprove-mode-all-output.txt
+          if-no-files-found: warn

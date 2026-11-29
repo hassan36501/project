@@ -45,7 +45,9 @@ package Legder.Log with SPARK_Mode is
 
    procedure Open (S : out State; Recovered : out Natural)
      with Post => S.Opened
-                 and then Recovered = S.Head;
+                 and then Recovered <= Natural (Block_Count) + 1
+                 and then Recovered = S.Head
+                 and then S.Last_Seq = Sequence (Recovered);
    --  Scans from block 0, stops at the first gap, sets Head and
    --  Last_Seq. Recovered is how many valid records were found. The
    --  store replays them through Scan.
@@ -53,6 +55,7 @@ package Legder.Log with SPARK_Mode is
    procedure Append (S : in out State; Kind : Op_Kind; K : Key; V : Value; Success : out Boolean)
      with Pre  => S.Opened,
           Post => S.Opened
+                  and then Success = not Is_Full (S'Old)
                   and then (if Success then S.Head = S.Head'Old + 1
                                           and then S.Last_Seq = S.Last_Seq'Old + 1
                             else S.Head = S.Head'Old
@@ -62,9 +65,11 @@ package Legder.Log with SPARK_Mode is
 
    generic
       with procedure Visit (R : Log_Record);
-   procedure Scan (S : State)
-     with Pre => S.Opened;
+   procedure Scan (S : State; Visited : out Natural)
+     with Pre  => S.Opened,
+          Post => Visited <= S.Head;
    --  Calls Visit for each committed record, in order, from block 0
-   --  to Head - 1. Used by Open (to count) and by the store (to replay).
+   --  to Head - 1. Visited is the number of records passed to Visit.
+   --  Used by the store (to replay).
 
 end Legder.Log;

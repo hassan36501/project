@@ -26,7 +26,7 @@ The exact block layout and header encoding will be defined in the implementation
 3. Read the current active log and replay its committed records in order.
 4. Write one `Put` record for each live key in the reconstructed store. Deleted keys are omitted. Preserve the key-value contents; assign a valid consecutive sequence to the compacted records.
 5. Synchronize the destination records.
-6. Write and synchronize the destination’s completion marker and generation.
+6. Write and synchronize the destination's completion marker and generation.
 7. Mark the destination `ACTIVE` and synchronize it. This is the commit point of the switch.
 8. Only after the new region is recoverably active may the old region be marked `EMPTY` or reused.
 

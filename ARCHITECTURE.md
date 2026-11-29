@@ -15,7 +15,7 @@ Legder              Byte, Block, Key, Value, Sequence, CRC    pure
      |
 device              Read (Index, out Block) / Write (Index, Block) / Sync
                     Legder.RAM_Device and Legder.File_Device (desktop);
-                    board-specific SD/flash device is future work
+                    SD-card and flash hardware support is not implemented
 ```
 
 The device is three generic formal subprograms, not a tagged type.

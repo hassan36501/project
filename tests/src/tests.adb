@@ -28,6 +28,48 @@ procedure Tests is
       end if;
    end Check;
 
+   procedure Refresh_CRC (Data : in out Block) is
+      Checksum : CRC32 := CRC (Data (0 .. 507));
+   begin
+      for I in 508 .. 511 loop
+         Data (I) := Byte (Checksum and 16#FF#);
+         Checksum := Checksum / 256;
+      end loop;
+   end Refresh_CRC;
+
+   Wide_Block_Count : constant Block_Index := 511;
+   type Wide_Media_Array is array (Block_Index range 0 .. Wide_Block_Count)
+     of Block;
+   Wide_Media : Wide_Media_Array := [others => [others => 16#FF#]];
+   Wide_Writes : Natural := 0;
+   Wide_Syncs  : Natural := 0;
+
+   procedure Wide_Read (Index : Block_Index; Data : out Block) is
+   begin
+      Data := Wide_Media (Index);
+   end Wide_Read;
+
+   procedure Wide_Write (Index : Block_Index; Data : Block) is
+   begin
+      Wide_Media (Index) := Data;
+      Wide_Writes := Wide_Writes + 1;
+   end Wide_Write;
+
+   procedure Wide_Sync is
+   begin
+      Wide_Syncs := Wide_Syncs + 1;
+   end Wide_Sync;
+
+   procedure Wide_Erase is
+   begin
+      Wide_Media := [others => [others => 16#FF#]];
+      Wide_Writes := 0;
+      Wide_Syncs := 0;
+   end Wide_Erase;
+
+   package Wide_KV is new Legder.Store
+     (Wide_Block_Count, Wide_Read, Wide_Write, Wide_Sync);
+
    function K (S : String) return Key is
       R : Key;
    begin
@@ -82,6 +124,13 @@ procedure Tests is
       Check ("round trip key", D.K = K ("key"));
       Check ("round trip value", Same (D.V, V ("value")));
 
+      R := (Seq => 43, Kind => Put, K => K ("reserved"), V => V ("check"));
+      Encode (R, B);
+      B (304) := 1;
+      Refresh_CRC (B);
+      Decode (B, D, Valid);
+      Check ("nonzero reserved byte rejected", not Valid);
+
       B (100) := B (100) xor 1;
       Decode (B, D, Valid);
       Check ("bit flip rejected", not Valid);
@@ -112,6 +161,7 @@ procedure Tests is
       N    : Natural;
       OK   : Boolean;
       Seen : Natural := 0;
+      Visited : Natural;
 
       procedure Visit (R : Log_Record) is
       begin
@@ -129,8 +179,11 @@ procedure Tests is
       Check ("empty log opens with 0", N = 0 and S.Head = 0);
 
       L.Append (S, Put, K ("a"), V ("1"), OK);
+      Check ("first append succeeds", OK);
       L.Append (S, Put, K ("b"), V ("2"), OK);
+      Check ("second append succeeds", OK);
       L.Append (S, Put, K ("c"), V ("3"), OK);
+      Check ("third append succeeds", OK);
 
       Check ("three appends",
              OK and S.Head = 3 and S.Last_Seq = 3);
@@ -140,8 +193,8 @@ procedure Tests is
       Check ("reopen finds 3",
              N = 3 and S.Head = 3 and S.Last_Seq = 3);
 
-      Scan (S);
-      Check ("scan visits 3", Seen = 3);
+      Scan (S, Visited);
+      Check ("scan visits 3", Seen = 3 and then Visited = 3);
 
       -- Test torn write recovery.
       Dev.Tear_Next_Write;
@@ -172,6 +225,8 @@ procedure Tests is
       L.Open (S, N);
       Check ("stale valid block with wrong seq stops recovery",
              N = 4);
+      Scan (S, Visited);
+      Check ("scan stops before stale sequence", Visited = 4);
       -- Clear stale block before testing unsynced write.
       declare
          B : constant Block := [others => 16#FF#];
@@ -299,6 +354,21 @@ procedure Tests is
       Check ("binary search count after deletion",
              KV.Count (S) = 4);
 
+      KV.Open (S, N);
+      Check ("binary search replay count", N = 7 and KV.Count (S) = 4);
+
+      KV.Get (S, K ("a"), Got, Found);
+      Check ("replay keeps first sorted key",
+             Found and then Same (Got, V ("1")));
+      KV.Get (S, K ("m"), Got, Found);
+      Check ("replay keeps updated middle key",
+             Found and then Same (Got, V ("updated")));
+      KV.Get (S, K ("x"), Got, Found);
+      Check ("replay keeps last sorted key",
+             Found and then Same (Got, V ("24")));
+      KV.Get (S, K ("c"), Got, Found);
+      Check ("replay keeps deleted key absent", not Found);
+
    end Test_Binary_Search;
    procedure Test_Deletion_Edge_Cases is
       N     : Natural;
@@ -309,6 +379,10 @@ procedure Tests is
    begin
       Dev.Erase;
       KV.Open (S, N);
+
+      KV.Delete (S, K ("absent"), OK);
+      Check ("delete absent key succeeds without changing count",
+             OK and then KV.Count (S) = 0);
 
       KV.Put (S, K ("b"), V ("2"), OK);
       KV.Put (S, K ("a"), V ("1"), OK);
@@ -343,87 +417,125 @@ procedure Tests is
 
    end Test_Deletion_Edge_Cases;
    procedure Test_Reference_Model is
-      N           : Natural;
-      Store_OK    : Boolean;
-      Model_OK    : Boolean;
-      Store_Found : Boolean;
-      Model_Found : Boolean;
-      Store_Value : Value;
-      Model_Value : Value;
+      N        : Natural;
+      Store_OK : Boolean;
+      Model_OK : Boolean;
 
-      S : KV.Store;
+      S : Wide_KV.Store;
       M : Reference_Model.Model;
+
+      procedure Compare_State
+        (Step : Natural)
+      is
+         Matches     : Boolean :=
+           Reference_Model.Count (M) = Wide_KV.Count (S);
+         Model_Found : Boolean;
+         Store_Found : Boolean;
+         Model_V     : Value;
+         Store_V     : Value;
+      begin
+         for I in 0 .. 16 loop
+            declare
+               Name : constant String := "key" & I'Image;
+               Key  : constant Legder.Key := K (Name);
+            begin
+               Reference_Model.Get (M, Key, Model_V, Model_Found);
+               Wide_KV.Get (S, Key, Store_V, Store_Found);
+               if Model_Found /= Store_Found
+                 or else
+                   (Model_Found and then not Same (Model_V, Store_V))
+               then
+                  Matches := False;
+               end if;
+            end;
+         end loop;
+
+         Check ("reference model state" & Step'Image, Matches);
+      end Compare_State;
    begin
-      Dev.Erase;
-      KV.Open (S, N);
+      Wide_Erase;
+      Wide_KV.Open (S, N);
       Reference_Model.Clear (M);
 
-      -- Insert records
-      Reference_Model.Put (M, K ("z"), V ("26"), Model_OK);
-      KV.Put (S, K ("z"), V ("26"), Store_OK);
-      Check ("reference model insert z",
-             Model_OK and Store_OK);
+      for I in 1 .. 512 loop
+         declare
+            Key_Number : constant Natural := (I * 7) mod 17;
+            Key_Name   : constant String := "key" & Key_Number'Image;
+            Key        : constant Legder.Key := K (Key_Name);
+            Candidate  : Reference_Model.Model := M;
+         begin
+            if I mod 5 = 0 then
+               Reference_Model.Delete (Candidate, Key);
+               Wide_KV.Delete (S, Key, Store_OK);
+               Model_OK := True;
+            else
+               Reference_Model.Put
+                 (Candidate, Key, V ("value" & I'Image), Model_OK);
+               Wide_KV.Put
+                 (S, Key, V ("value" & I'Image), Store_OK);
+            end if;
 
-      Reference_Model.Put (M, K ("a"), V ("1"), Model_OK);
-      KV.Put (S, K ("a"), V ("1"), Store_OK);
-      Check ("reference model insert a",
-             Model_OK and Store_OK);
+            Check ("reference model operation" & I'Image,
+                   Model_OK = Store_OK);
+            if Store_OK then
+               M := Candidate;
+            end if;
+         end;
 
-      -- Update an existing record
-      Reference_Model.Put (M, K ("a"), V ("updated"), Model_OK);
-      KV.Put (S, K ("a"), V ("updated"), Store_OK);
-      Check ("reference model update",
-             Model_OK and Store_OK);
+         Compare_State (I);
 
-      -- Delete a record
-      Reference_Model.Delete (M, K ("z"));
-      KV.Delete (S, K ("z"), Store_OK);
-      Check ("reference model delete", Store_OK);
+         if I = 256 then
+            Wide_KV.Open (S, N);
+            Check ("reference model reopen at midpoint", N = 256);
+            Compare_State (I);
+         end if;
+      end loop;
 
-      -- Compare results
-      Reference_Model.Get (M, K ("a"), Model_Value, Model_Found);
-      KV.Get (S, K ("a"), Store_Value, Store_Found);
+      Wide_KV.Open (S, N);
+      Check ("reference model reopen after long sequence", N = 512);
+      Compare_State (512);
+      Check ("reference model syncs committed records", Wide_Syncs = 512);
 
-      Check ("reference model get",
-             Model_Found = Store_Found
-             and then Model_Found
-             and then Same (Model_Value, Store_Value));
-
-      Reference_Model.Get (M, K ("z"), Model_Value, Model_Found);
-      KV.Get (S, K ("z"), Store_Value, Store_Found);
-
-      Check ("reference model deleted key",
-             Model_Found = Store_Found
-             and then not Model_Found);
-
-      Check ("reference model count",
-             Reference_Model.Count (M) = KV.Count (S));
+      declare
+         Candidate : Reference_Model.Model := M;
+      begin
+         Reference_Model.Put
+           (Candidate, K ("log-full"), V ("refused"), Model_OK);
+         Wide_KV.Put (S, K ("log-full"), V ("refused"), Store_OK);
+         Check ("reference model log-full refusal", Model_OK and then not Store_OK);
+         Compare_State (513);
+      end;
 
    end Test_Reference_Model;
 
    procedure Test_Capacity is
       N             : Natural;
       OK            : Boolean;
-      S             : KV.Store;
+      S             : Wide_KV.Store;
       Writes_Before : Natural;
    begin
-      Dev.Erase;
-      KV.Open (S, N);
+      Wide_Erase;
+      Wide_KV.Open (S, N);
 
-      for I in 1 .. KV.Max_Entries loop
-         KV.Put (S, K ("k" & I'Image), V ("v"), OK);
+      for I in 1 .. Wide_KV.Max_Entries loop
+         Wide_KV.Put (S, K ("k" & I'Image), V ("v"), OK);
          exit when not OK;
       end loop;
       Check ("store reached capacity",
-             KV.Count (S) = KV.Max_Entries);
+             Wide_KV.Count (S) = Wide_KV.Max_Entries);
 
-      Writes_Before := Dev.Writes;
+      Writes_Before := Wide_Writes;
 
-      KV.Put (S, K ("one more"), V ("v"), OK);
+      Wide_KV.Put (S, K ("one more"), V ("v"), OK);
 
       Check ("put on full store fails cleanly", not OK);
       Check ("no write on refused put",
-             Dev.Writes = Writes_Before);
+             Wide_Writes = Writes_Before);
+
+      Check ("table-full test still has log capacity",
+             N = 0 and then Wide_KV.Count (S) = Wide_KV.Max_Entries
+             and then Wide_Writes < Natural (Wide_Block_Count) + 1
+             and then Wide_Syncs = Wide_KV.Max_Entries);
    end Test_Capacity;
 
 begin

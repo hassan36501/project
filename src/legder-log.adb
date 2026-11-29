@@ -16,6 +16,7 @@ package body Legder.Log with SPARK_Mode is
       for I in Block_Index range 0 .. Block_Count loop
          pragma Loop_Invariant (Head = Natural (I));
          pragma Loop_Invariant (Recovered = Natural (I));
+         pragma Loop_Invariant (Seq = Sequence (Recovered));
 
          Read (I, B);
          Decode (B, R, Valid);
@@ -63,17 +64,20 @@ package body Legder.Log with SPARK_Mode is
    -- Scan --
    ----------
 
-   procedure Scan (S : State) is
+   procedure Scan (S : State; Visited : out Natural) is
       B        : Block;
       R        : Log_Record;
       Valid    : Boolean;
       Expected : Sequence := 1;
    begin
+      Visited := 0;
+
       if S.Head = 0 then
          return;
       end if;
 
       for P in 0 .. S.Head - 1 loop
+         pragma Loop_Invariant (Visited <= P);
          Read (Block_Index (P), B);
          Decode (B, R, Valid);
 
@@ -81,6 +85,7 @@ package body Legder.Log with SPARK_Mode is
          exit when not Valid or else R.Seq /= Expected;
 
          Visit (R);
+         Visited := Visited + 1;
          Expected := Expected + 1;
       end loop;
    end Scan;
