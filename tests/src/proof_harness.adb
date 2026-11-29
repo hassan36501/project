@@ -1,31 +1,45 @@
 with Legder;
+with Legder.Log;
 with Legder.RAM_Device;
-with Legder.Store;
+with Legder.Record_Format;
 
 procedure Proof_Harness with SPARK_Mode is
    package Dev renames Legder.RAM_Device;
-   package KV is new Legder.Store
+   package L is new Legder.Log
      (Dev.Block_Count, Dev.Read, Dev.Write, Dev.Sync);
 
-   S        : KV.Store;
+   S        : L.State;
    Replayed : Natural;
    K        : Legder.Key;
    V        : Legder.Value;
-   Result   : Legder.Value;
-   Found    : Boolean;
+   Seen     : Legder.Record_Format.Log_Record;
+   Visits   : Natural := 0;
    Success  : Boolean;
+
+   procedure Visit (R : Legder.Record_Format.Log_Record) is
+   begin
+      Visits := Visits + 1;
+      Seen := R;
+   end Visit;
+
+   procedure Replay is new L.Scan (Visit);
 begin
    Dev.Erase;
-   KV.Open (S, Replayed);
+   L.Open (S, Replayed);
    pragma Assert (Replayed = 0);
 
-   KV.Put (S, K, V, Success);
+   L.Append
+     (S,
+      Legder.Record_Format.Put,
+      K,
+      V,
+      Success);
    pragma Assert (Success);
-   KV.Get (S, K, Result, Found);
-   pragma Assert (Found and then Legder.Same (Result, V));
 
-   KV.Delete (S, K, Success);
-   pragma Assert (Success);
-   KV.Get (S, K, Result, Found);
-   pragma Assert (not Found);
+   Replay (S);
+   pragma Assert (Visits = 1);
+   pragma Assert (Seen.Seq = 1);
+   pragma Assert (Seen.Kind = Legder.Record_Format.Put);
+   pragma Assert (Seen.K = K);
+   pragma Assert (Legder.Same (Seen.V, V));
 end Proof_Harness;
